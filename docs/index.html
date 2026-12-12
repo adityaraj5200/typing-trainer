@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keyline · Typing trainer</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="identity"><span class="mark" aria-hidden="true">↵</span> Keyline</div>
+    <nav aria-label="Training mode">
+      <button id="practice-tab" aria-pressed="true">Practice</button>
+      <button id="race-tab" aria-pressed="false">Live race</button>
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <div class="eyebrow" id="mode-label">SOLO PRACTICE</div>
+      <h1 id="title">Typing practice</h1>
+      <p id="subtitle">Type a passage, find what trips you up, and drill it.</p>
+    </section>
+    <section id="race-panel" class="card lobby" hidden aria-label="Race lobby">
+      <form id="room-form">
+        <label>Display name <input id="name" maxlength="24" placeholder="Your name" required></label>
+        <button id="room-submit" class="primary">Create room</button>
+      </form>
+      <div id="room-controls" hidden class="actions">
+        <button id="copy">Copy invite link</button>
+        <button id="start" class="primary">Start race</button>
+        <button id="leave">Leave room</button>
+      </div>
+      <p id="race-status" role="status"></p>
+      <div id="players"></div>
+    </section>
+    <section id="typing" class="card" aria-label="Typing exercise">
+      <div class="metrics">
+        <div><span>Speed</span><strong><b id="wpm">—</b> <small>WPM</small></strong></div>
+        <div><span>First-attempt accuracy</span><strong id="accuracy">—</strong></div>
+        <div><span>Progress</span><strong id="completion">0%</strong></div>
+      </div>
+      <p id="passage" class="passage" aria-label="Text to type"></p>
+      <label class="field">Type here<input id="entry" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Start typing…" aria-describedby="typing-status"></label>
+      <p id="typing-status" role="status"></p>
+      <div id="solo-actions" class="actions">
+        <button id="next">New passage</button>
+        <button id="drill" class="primary" disabled>Drill my mistakes</button>
+      </div>
+    </section>
+    <section id="analysis" class="card analysis">
+      <h2>Patterns to practice</h2>
+      <p>Ranked by misses relative to attempts across your completed exercises.</p>
+      <div id="patterns"></div>
+    </section>
+  </main>
+</body>
+</html>
