@@ -1,4 +1,4 @@
-import './diagnostic.js';
+import { completeDiagnostics, resetDiagnostics } from './diagnostic.js?v=practice-report';
 import { makeDrill, randomPassage, record, weaknesses } from './content.js';
 import { raceEndpoint } from './config.js';
 
@@ -37,25 +37,23 @@ function showMode(next) {
   mode = next;
   const solo = mode === 'practice';
   const racing = mode === 'race';
-  const diagnostic = mode === 'diagnostic';
   $('practice-tab').setAttribute('aria-pressed', solo);
   $('race-tab').setAttribute('aria-pressed', racing);
-  $('diagnostic-tab').setAttribute('aria-pressed', diagnostic);
   $('mode-label').textContent = racing ? 'MULTIPLAYER' : 'SOLO PRACTICE';
-  $('title').textContent = solo ? 'Typing practice' : racing ? 'Race with friends' : 'Typing diagnostic';
+  $('title').textContent = solo ? 'Typing practice' : 'Race with friends';
   $('subtitle').textContent = solo
     ? 'Type a passage, find what trips you up, and drill it.'
-    : racing ? 'Create a room and share its link to race on the same passage.'
-      : 'See which mistakes you correct and where your typing slows down.';
-  $('diagnostic').hidden = !diagnostic;
+    : 'Create a room and share its link to race on the same passage.';
+  if (racing) resetDiagnostics();
   $('race-panel').hidden = !racing;
   $('analysis').hidden = !solo;
   $('solo-actions').hidden = !solo;
-  $('typing').hidden = diagnostic || (racing && !state?.startAt);
+  $('typing').hidden = racing && !state?.startAt;
   $('room-submit').textContent = room ? 'Join room' : 'Create room';
 }
 
-function loadExercise(text, raceStart = 0) {
+function loadExercise(text, raceStart = 0, captureDiagnostics = false) {
+  resetDiagnostics(captureDiagnostics);
   target = text;
   startedAt = raceStart;
   endedAt = 0;
@@ -71,7 +69,7 @@ function loadExercise(text, raceStart = 0) {
 
 function nextPassage(focus = false) {
   previousPassage = randomPassage(previousPassage);
-  loadExercise(previousPassage);
+  loadExercise(previousPassage, 0, true);
   if (focus) entry.focus();
 }
 
@@ -150,6 +148,7 @@ entry.addEventListener('input', () => {
   }
   if (mode === 'race') sendProgress(complete);
   renderTyping();
+  if (complete && mode === 'practice') completeDiagnostics(target);
 });
 
 $('next').onclick = () => nextPassage(true);
@@ -313,13 +312,6 @@ $('practice-tab').onclick = () => {
   setRoom('');
   showMode('practice');
   nextPassage();
-};
-$('diagnostic-tab').onclick = () => {
-  if (mode === 'race') {
-    clearConnection();
-    setRoom('');
-  }
-  showMode('diagnostic');
 };
 $('race-tab').onclick = () => showMode('race');
 if (room) showMode('race');
