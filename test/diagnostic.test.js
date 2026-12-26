@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, nearbyDirection, substitutionDrills, summarizePatterns } from '../docs/diagnostic-analysis.js';
+import { analyze, incidentExplanation, nearbyDirection, substitutionDrills, summarizePatterns } from '../docs/diagnostic-analysis.js';
 
 const add = (start, text, at) => ({ start, text, at, remove: 0 });
 const erase = (start, remove, at) => ({ start, remove, at, text: '' });
@@ -78,4 +78,18 @@ test('retrying a substitution in just one position does not qualify as recurring
     add(0, 'g', 10), erase(0, 1, 20), add(0, 'g', 30), erase(0, 1, 40), add(0, 'h', 50)
   ], 50);
   assert.deepEqual(substitutionDrills([{ id: 'first', target, report }]), []);
+});
+
+test('explains an extra letter and two Backspaces from a saved recording', () => {
+  const target = 'three things';
+  const actions = [
+    add(0, 'three', 100), add(5, 'e', 200), add(6, ' ', 250),
+    erase(6, 1, 400), erase(5, 1, 600), add(5, ' things', 700)
+  ];
+  const keys = [399, 599].map(at => ({ at, key: 'Backspace', type: 'keydown' }));
+  const [incident] = analyze(target, actions, 700).incidents;
+  assert.equal(incidentExplanation(incident, { target, actions, keys }),
+    'You typed “threee” instead of “three”, then fixed it with 2 Backspaces.');
+  assert.equal(incidentExplanation(incident, { target, actions, keys: [] }),
+    'You typed “threee” instead of “three”, then corrected it.');
 });

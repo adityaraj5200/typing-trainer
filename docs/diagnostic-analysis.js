@@ -280,3 +280,46 @@ export function substitutionDrills(sessions) {
   }
   return drills.sort((a, b) => b.positions - a.positions || b.count - a.count);
 }
+
+// Replay saved edits up to the repair so older reports can show the same explanation.
+export function incidentExplanation(incident, session) {
+  const actions = session.actions ?? [];
+  const last = incident.corrected ? actions.findIndex(action => action.at === incident.end) : actions.length;
+  let start = last;
+  const repair = [];
+  if (last >= 0 && incident.corrected && actions[last].remove) {
+    while (start > 0 && actions[start - 1].remove && !actions[start - 1].text
+        && actions[start].at - actions[start - 1].at <= 700) start--;
+    repair.push(...actions.slice(start, last + 1));
+  }
+  const snapshot = start < 0 ? '' : actions.slice(0, start).reduce((text, edit) =>
+    text.slice(0, edit.start) + edit.text + text.slice(edit.start + edit.remove), '');
+  const { expected, typed, i, j } = incident;
+  const wordBefore = (text, index) => text.slice(0, index).match(/[a-z0-9']+$/i)?.[0] ?? '';
+  const wordAfter = (text, index) => text.slice(index).match(/^[a-z0-9']+/i)?.[0] ?? '';
+  let mistake;
+  if (snapshot && /^[a-z0-9']*$/i.test(expected) && /^[a-z0-9']*$/i.test(typed)) {
+    const before = wordBefore(snapshot, j);
+    const after = wordAfter(snapshot, j + typed.length);
+    const expectedWord = wordBefore(session.target, i) + expected + wordAfter(session.target, i + expected.length);
+    const actualWord = before + typed + after;
+    if (actualWord && expectedWord && actualWord !== expectedWord && before + expected + after === expectedWord) {
+      mistake = `You typed “${actualWord}” instead of “${expectedWord}”`;
+    }
+  }
+  if (!mistake) {
+    const quoted = value => value === ' ' ? 'Space' : `“${value}”`;
+    if (!expected && typed) mistake = `You entered an extra ${quoted(typed)}`;
+    else if (expected && !typed) mistake = `You skipped ${quoted(expected)}`;
+    else mistake = `You typed ${quoted(typed)} instead of ${quoted(expected)}`;
+  }
+  if (!incident.corrected) return mistake + '.';
+  const presses = (session.keys ?? []).filter(key => key.type === 'keydown').reverse();
+  const backspaces = repair.map(edit => presses.find(key => key.at <= edit.at));
+  if (repair.length && repair.every(edit => edit.remove === 1 && !edit.text)
+      && backspaces.every(key => key?.key === 'Backspace') && new Set(backspaces).size === repair.length) {
+    const count = repair.length;
+    return mistake + (count === 1 ? ', then fixed it with one Backspace.' : `, then fixed it with ${count} Backspaces.`);
+  }
+  return mistake + ', then corrected it.';
+}

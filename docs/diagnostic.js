@@ -1,4 +1,4 @@
-import { analyze, nearbyDirection, substitutionDrills, summarizePatterns } from './diagnostic-analysis.js?v=targeted-drills';
+import { analyze, incidentExplanation, nearbyDirection, substitutionDrills, summarizePatterns } from './diagnostic-analysis.js?v=readable-replay';
 
 const $ = id => document.getElementById(id);
 const entry = $('entry');
@@ -126,9 +126,8 @@ function pairDescription(label, { expected, typed }) {
 
 function example({ incident, session }, showDate) {
   const detail = node('details');
-  const status = incident.corrected ? 'Repaired' : 'Left in text';
-  const timestamp = (incident.at / 1000).toFixed(3) + ' s';
-  detail.append(node('summary', [status, timestamp, showDate ? new Date(session.date).toLocaleString() : ''].filter(Boolean).join(' · ')));
+  detail.append(node('summary', incidentExplanation(incident, session)));
+  if (showDate) detail.append(node('p', new Date(session.date).toLocaleString()));
   detail.append(node('p', incident.context));
   const context = [incident.wordStart ? 'At word start' : '', incident.interval == null ? '' : ms(incident.interval) + ' after preceding character'];
   if (context.some(Boolean)) detail.append(node('p', context.filter(Boolean).join(' · ')));
@@ -136,10 +135,18 @@ function example({ incident, session }, showDate) {
   const during = session.keys.filter(key => key.at >= incident.evidenceStart && key.at <= incident.evidenceEnd);
   const after = session.keys.filter(key => key.at > incident.evidenceEnd && key.at <= incident.evidenceEnd + 250).slice(0, 8);
   const nearby = [...before, ...during.slice(0, 16), ...during.slice(Math.max(16, during.length - 12)), ...after];
-  detail.append(node('p', 'Nearby key events. Times are measured from the first recorded key or edit.'));
-  detail.append(node('code', nearby.map(key =>
-    `${(key.at / 1000).toFixed(3)} s ${keyName(key.key)} ${key.type === 'keydown' ? '↓' : '↑'}${key.repeat ? ' (repeat)' : ''}`
-  ).join(' · ') || 'No matching physical key events.'));
+  const timeline = node('details');
+  timeline.append(node('summary', 'Show key timeline'));
+  if (nearby.length) {
+    timeline.append(table(['Time (seconds)', 'Key', 'Action'], nearby.map(key => [
+      (key.at / 1000).toFixed(3),
+      keyName(key.key),
+      key.type === 'keyup' ? 'Released' : key.repeat ? 'Repeated' : 'Pressed'
+    ])));
+  } else {
+    timeline.append(node('p', 'No matching physical key events.'));
+  }
+  detail.append(timeline);
   return detail;
 }
 
