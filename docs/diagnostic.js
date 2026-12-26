@@ -8,6 +8,7 @@ const history = $('diagnostic-history');
 let attempt;
 let current;
 let sessions = [];
+const HISTORY_LIMIT = 50;
 
 let database;
 const openDatabase = () => {
@@ -40,7 +41,7 @@ async function saveHistory(session) {
     cursor.onsuccess = () => {
       const item = cursor.result;
       if (!item) return;
-      if (++retained > 20) item.delete();
+      if (++retained > HISTORY_LIMIT) item.delete();
       item.continue();
     };
     transaction.oncomplete = resolve;
@@ -231,7 +232,7 @@ export function completeDiagnostics(target) {
   setTimeout(async () => {
     session.report = analyze(target, actions, actions.at(-1)?.at ?? 0);
     await loadedHistory;
-    sessions = [session, ...sessions].sort((a, b) => b.date - a.date).slice(0, 20);
+    sessions = [session, ...sessions].sort((a, b) => b.date - a.date).slice(0, HISTORY_LIMIT);
     if (current === session && disclosure.open) updateHistory(session.id);
     saveHistory(session).catch(() => {});
   }, 0);
