@@ -155,18 +155,16 @@ entry.addEventListener('beforeinput', event => {
   const { inputType, data } = event;
   if (mode === 'practice') {
     const insert = inputType === 'insertText' && data?.length === 1;
-    const backward = inputType === 'deleteContentBackward';
-    const forward = inputType === 'deleteContentForward';
+    const deletion = ['deleteContentBackward', 'deleteContentForward',
+      'deleteWordBackward', 'deleteWordForward'].includes(inputType);
     practiceEdit = undefined;
-    if (endedAt || (!insert && !backward && !forward)) {
+    if (endedAt || (!insert && !deletion)) {
       event.preventDefault();
       return;
     }
-    let start = entry.selectionStart;
-    let end = entry.selectionEnd;
-    if (start === end && backward) start = Math.max(0, start - 1);
-    if (start === end && forward) end = Math.min(entry.value.length, end + 1);
-    practiceEdit = { start, remove: end - start, text: insert ? data : '' };
+    practiceEdit = insert
+      ? { start: entry.selectionStart, remove: entry.selectionEnd - entry.selectionStart, text: data }
+      : { previousLength: entry.value.length };
     return;
   }
   const atEnd = entry.selectionStart === entry.value.length && entry.selectionEnd === entry.value.length;
@@ -184,8 +182,12 @@ entry.addEventListener('input', () => {
   const practice = mode === 'practice';
   if (practice) {
     if (practiceEdit) {
-      const { start, text } = practiceEdit;
-      recordDiagnosticEdit(practiceEdit);
+      // The browser chooses the word boundary. After deletion the caret is at the start of the removed range.
+      const edit = practiceEdit.previousLength === undefined ? practiceEdit : {
+        start: entry.selectionStart, remove: practiceEdit.previousLength - entry.value.length, text: ''
+      };
+      const { start, text } = edit;
+      recordDiagnosticEdit(edit);
       if (text && start < target.length && answers[start] === undefined) {
         answers[start] = text === target[start];
         if (!answers[start]) latestMiss = start;
