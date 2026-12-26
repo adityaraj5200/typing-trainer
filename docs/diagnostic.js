@@ -1,4 +1,4 @@
-import { analyze, nearbyDirection, summarizePatterns } from './diagnostic-analysis.js?v=grouped-diagnostics';
+import { analyze, nearbyDirection, substitutionDrills, summarizePatterns } from './diagnostic-analysis.js?v=targeted-drills';
 
 const $ = id => document.getElementById(id);
 const entry = $('entry');
@@ -50,7 +50,7 @@ async function saveHistory(session) {
 }
 
 export function resetDiagnostics(capture = false) {
-  attempt = capture ? { keys: [], actions: [], value: '', start: null } : undefined;
+  attempt = capture ? { keys: [], actions: [], start: null } : undefined;
   current = undefined;
   disclosure.open = false;
   disclosure.hidden = true;
@@ -71,14 +71,9 @@ for (const type of ['keydown', 'keyup']) {
   });
 }
 
-entry.addEventListener('input', () => {
-  if (!attempt) return;
-  // Practice only appends a character or deletes the last one.
-  const { value } = entry;
-  const start = Math.min(attempt.value.length, value.length);
-  attempt.actions.push({ start, remove: attempt.value.length - start, text: value.slice(start), at: time() });
-  attempt.value = value;
-});
+export function recordDiagnosticEdit(edit) {
+  if (attempt) attempt.actions.push({ ...edit, at: time() });
+}
 
 function node(tag, text) {
   const element = document.createElement(tag);
@@ -216,7 +211,18 @@ function updateHistory(selected) {
   render(history.value);
 }
 
-const loadedHistory = readHistory().then(saved => { sessions = saved; }).catch(() => {});
+export function diagnosticDrills() {
+  return substitutionDrills(sessions);
+}
+
+function notifyHistoryChanged() {
+  document.dispatchEvent(new Event('diagnostic-history-changed'));
+}
+
+const loadedHistory = readHistory().then(saved => {
+  sessions = saved;
+  notifyHistoryChanged();
+}).catch(() => {});
 
 export function completeDiagnostics(target) {
   if (!attempt) return;
@@ -235,6 +241,7 @@ export function completeDiagnostics(target) {
     sessions = [session, ...sessions].sort((a, b) => b.date - a.date).slice(0, HISTORY_LIMIT);
     if (current === session && disclosure.open) updateHistory(session.id);
     saveHistory(session).catch(() => {});
+    notifyHistoryChanged();
   }, 0);
 }
 

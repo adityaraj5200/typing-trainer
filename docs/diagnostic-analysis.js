@@ -254,3 +254,29 @@ export function summarizePatterns(sessions) {
     }))
   }));
 }
+
+export function substitutionDrills(sessions) {
+  const drills = [];
+  for (const group of summarizePatterns(sessions)) {
+    for (const pair of group.pairs) {
+      if (pair.positions.size < 2 || !/^[a-z]$/i.test(pair.expected) || !/^[a-z]$/i.test(pair.typed)) continue;
+      const contexts = new Map();
+      for (const { session, incident } of pair.examples) {
+        const previous = session.target[incident.i - 1];
+        if (!previous || !/[a-z]/i.test(previous)) continue;
+        const pattern = previous + pair.expected;
+        if (!contexts.has(pattern)) contexts.set(pattern, new Set());
+        contexts.get(pattern).add(session.id + ':' + incident.i);
+      }
+      const [context, positions] = [...contexts].sort((a, b) => b[1].size - a[1].size)[0] ?? [];
+      const pattern = positions?.size >= 2 ? context : pair.expected;
+      const { session, incident } = (pattern === pair.expected ? pair.examples[0] : pair.examples.find(item =>
+        item.session.target.slice(item.incident.i - 1, item.incident.i + 1) === pattern));
+      drills.push({
+        expected: pair.expected, typed: pair.typed, count: pair.examples.length, positions: pair.positions.size,
+        pattern, passage: session.target, position: incident.i
+      });
+    }
+  }
+  return drills.sort((a, b) => b.positions - a.positions || b.count - a.count);
+}

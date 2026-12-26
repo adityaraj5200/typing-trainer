@@ -1,4 +1,4 @@
-import { completeDiagnostics, resetDiagnostics } from './diagnostic.js?v=history-50';
+import { completeDiagnostics, diagnosticDrills, recordDiagnosticEdit, resetDiagnostics } from './diagnostic.js?v=free-practice';
 import { makeDrill, randomPassage, record, weaknesses } from './content.js';
 import { raceEndpoint } from './config.js';
 
@@ -23,6 +23,7 @@ let round = 0;
 let sentAt = 0;
 let sentPrefix = 0;
 let prefix = 0;
+let practiceEdit;
 let room = new URL(location.href).searchParams.get('room') || '';
 
 function setRoom(value) {
@@ -61,6 +62,8 @@ function loadExercise(text, raceStart = 0, captureDiagnostics = false) {
   prefix = 0;
   answers = [];
   entry.value = '';
+  practiceEdit = undefined;
+  entry.maxLength = text.length + 100;
   entry.disabled = Date.now() < raceStart;
   $('typing-status').textContent = '';
   renderTyping();
@@ -73,9 +76,7 @@ function nextPassage(focus = false) {
   if (focus) entry.focus();
 }
 
-function drill(pattern) {
-  const source = target;
-  const position = latestMiss;
+function drill(pattern, source = target, position = latestMiss) {
   loadExercise(makeDrill(pattern, source, position));
   $('typing-status').textContent = 'Practicing ' + readable(pattern);
   entry.focus();
@@ -85,22 +86,39 @@ function readable(pattern) {
   return '“' + pattern.replaceAll(' ', '␣') + '”';
 }
 
+let targetedDrills = [];
+document.addEventListener('diagnostic-history-changed', () => {
+  targetedDrills = diagnosticDrills();
+  updatePatterns();
+});
+
 function updatePatterns() {
   const weak = weaknesses(stats);
-  $('drill').disabled = !weak.length && latestMiss < 0;
+  $('drill').disabled = !targetedDrills.length && !weak.length && latestMiss < 0;
   const panel = $('patterns');
   panel.replaceChildren();
-  for (const [pattern, [attempts, misses]] of weak.slice(0, 6)) {
+  const targeted = targetedDrills.slice(0, 6);
+  for (const { expected, typed, positions, pattern, passage, position } of targeted) {
+    const button = document.createElement('button');
+    button.textContent = `Expected ${readable(expected)}, pressed ${readable(typed)} · ${positions} positions`;
+    button.onclick = () => drill(pattern, passage, position);
+    panel.append(button);
+  }
+  for (const [pattern, [attempts, misses]] of weak.slice(0, 6 - targeted.length)) {
     const button = document.createElement('button');
     button.textContent = readable(pattern) + ' · ' + misses + '/' + attempts + ' misses';
     button.onclick = () => drill(pattern);
     panel.append(button);
   }
-  if (!weak.length) panel.textContent = 'Repeat misses will appear here as you complete exercises.';
+  if (!panel.childElementCount) panel.textContent = 'Repeat misses will appear here as you complete exercises.';
 }
 
 function renderTyping() {
   renderMetrics();
+  if (mode === 'practice') {
+    renderPracticePassage();
+    return;
+  }
   const before = document.createElement('span');
   before.className = 'done';
   before.textContent = target.slice(0, prefix);
@@ -110,24 +128,80 @@ function renderTyping() {
   $('passage').replaceChildren(before, pending, target.slice(prefix + 1));
 }
 
+function renderPracticePassage() {
+  const text = entry.value;
+  const caret = entry.selectionStart;
+  const fragments = [];
+  for (let position = 0; position < target.length; position++) {
+    const character = document.createElement('span');
+    character.textContent = target[position];
+    if (position < text.length) character.className = text[position] === target[position] ? 'done' : 'wrong';
+    if (position === caret && !endedAt) character.classList.add('cursor');
+    fragments.push(character);
+  }
+  $('passage').replaceChildren(...fragments);
+}
+
 function renderMetrics() {
   const hits = answers.filter(Boolean).length;
   $('accuracy').textContent = answers.length ? (100 * hits / answers.length).toFixed(1) + '%' : '—';
-  $('completion').textContent = target ? Math.floor(100 * prefix / target.length) + '%' : '0%';
+  const progress = mode === 'practice' ? Math.min(entry.value.length, target.length) : prefix;
+  $('completion').textContent = target ? Math.floor(100 * progress / target.length) + '%' : '0%';
   const minutes = ((endedAt || Date.now()) - startedAt) / 60_000;
   $('wpm').textContent = prefix && minutes > 0.015 ? Math.round(prefix / 5 / minutes) : '—';
 }
 
 entry.addEventListener('beforeinput', event => {
   const { inputType, data } = event;
+  if (mode === 'practice') {
+    const insert = inputType === 'insertText' && data?.length === 1;
+    const backward = inputType === 'deleteContentBackward';
+    const forward = inputType === 'deleteContentForward';
+    practiceEdit = undefined;
+    if (endedAt || (!insert && !backward && !forward)) {
+      event.preventDefault();
+      return;
+    }
+    let start = entry.selectionStart;
+    let end = entry.selectionEnd;
+    if (start === end && backward) start = Math.max(0, start - 1);
+    if (start === end && forward) end = Math.min(entry.value.length, end + 1);
+    practiceEdit = { start, remove: end - start, text: insert ? data : '' };
+    return;
+  }
   const atEnd = entry.selectionStart === entry.value.length && entry.selectionEnd === entry.value.length;
   const insert = inputType === 'insertText' && data?.length === 1 && entry.value.length === prefix;
   if (!atEnd || endedAt || (!insert && inputType !== 'deleteContentBackward')) event.preventDefault();
 });
-entry.addEventListener('click', () => entry.setSelectionRange(entry.value.length, entry.value.length));
+entry.addEventListener('click', () => {
+  if (mode === 'race') entry.setSelectionRange(entry.value.length, entry.value.length);
+});
+entry.addEventListener('selectionchange', () => {
+  if (mode === 'practice' && !endedAt) renderPracticePassage();
+});
 entry.addEventListener('input', () => {
   if (!startedAt) startedAt = Date.now();
-  if (entry.value.length > prefix) {
+  const practice = mode === 'practice';
+  if (practice) {
+    if (practiceEdit) {
+      const { start, text } = practiceEdit;
+      recordDiagnosticEdit(practiceEdit);
+      if (text && start < target.length && answers[start] === undefined) {
+        answers[start] = text === target[start];
+        if (!answers[start]) latestMiss = start;
+      }
+      practiceEdit = undefined;
+    }
+    prefix = 0;
+    for (let i = 0; i < Math.min(entry.value.length, target.length); i++) {
+      if (entry.value[i] === target[i]) prefix++;
+    }
+    if (entry.value.length >= target.length && entry.value !== target) {
+      $('typing-status').textContent = 'Correct the highlighted differences to finish.';
+    } else if ($('typing-status').textContent === 'Correct the highlighted differences to finish.') {
+      $('typing-status').textContent = '';
+    }
+  } else if (entry.value.length > prefix) {
     const correct = entry.value[prefix] === target[prefix];
     if (answers[prefix] === undefined) {
       answers[prefix] = correct;
@@ -137,11 +211,11 @@ entry.addEventListener('input', () => {
   } else {
     prefix = entry.value.length;
   }
-  const complete = prefix === target.length;
+  const complete = practice ? entry.value === target : prefix === target.length;
   if (complete) {
     endedAt = Date.now();
     entry.disabled = true;
-    for (let index = 0; index < answers.length; index++) record(stats, target, index, answers[index]);
+    answers.forEach((correct, index) => record(stats, target, index, correct));
     try { localStorage.setItem(savedKey, JSON.stringify(stats)); } catch {}
     $('typing-status').textContent = 'Exercise complete.';
     updatePatterns();
@@ -153,6 +227,8 @@ entry.addEventListener('input', () => {
 
 $('next').onclick = () => nextPassage(true);
 $('drill').onclick = () => {
+  const targeted = targetedDrills[0];
+  if (targeted) return drill(targeted.pattern, targeted.passage, targeted.position);
   const pattern = weaknesses(stats)[0]?.[0] ?? target.slice(Math.max(0, latestMiss - 1), latestMiss + 1);
   drill(pattern);
 };

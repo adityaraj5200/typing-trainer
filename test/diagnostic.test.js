@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, nearbyDirection, summarizePatterns } from '../docs/diagnostic-analysis.js';
+import { analyze, nearbyDirection, substitutionDrills, summarizePatterns } from '../docs/diagnostic-analysis.js';
 
 const add = (start, text, at) => ({ start, text, at, remove: 0 });
 const erase = (start, remove, at) => ({ start, remove, at, text: '' });
@@ -60,4 +60,22 @@ test('counts opportunities across paragraphs without mistakes as well', () => {
   const [group] = summarizePatterns([{ target, report }, { target, report: { incidents: [] } }]);
   assert.equal(group.label, 'Space before punctuation');
   assert.equal(group.pairs[0].opportunities, 4);
+});
+
+test('drills repeated exact substitutions in their recurring context', () => {
+  const target = 'the other';
+  const report = analyze(target, [add(0, 'tge otger', 100)], 100);
+  const [drill] = substitutionDrills([{ id: 'first', target, report }]);
+  assert.equal(drill.expected, 'h');
+  assert.equal(drill.typed, 'g');
+  assert.equal(drill.positions, 2);
+  assert.equal(drill.pattern, 'th');
+});
+
+test('retrying a substitution in just one position does not qualify as recurring', () => {
+  const target = 'h';
+  const report = analyze(target, [
+    add(0, 'g', 10), erase(0, 1, 20), add(0, 'g', 30), erase(0, 1, 40), add(0, 'h', 50)
+  ], 50);
+  assert.deepEqual(substitutionDrills([{ id: 'first', target, report }]), []);
 });
