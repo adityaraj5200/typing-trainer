@@ -64,3 +64,5 @@ header { flex-wrap: wrap; }
 #diagnostic-results code { overflow-wrap: anywhere; }
 .diagnostic-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .diagnostic-table th, .diagnostic-table td { padding: .4rem; text-align: left; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.diagnostic-mistake { padding: .65rem 0 .35rem; }
+.diagnostic-mistake + .diagnostic-mistake { border-top: 1px solid var(--border); margin-top: .55rem; }

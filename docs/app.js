@@ -1,4 +1,4 @@
-import { completeDiagnostics, resetDiagnostics } from './diagnostic.js?v=practice-report';
+import { completeDiagnostics, resetDiagnostics } from './diagnostic.js?v=grouped-diagnostics';
 import { makeDrill, randomPassage, record, weaknesses } from './content.js';
 import { raceEndpoint } from './config.js';
 

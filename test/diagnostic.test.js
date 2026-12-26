@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, summarizePatterns } from '../docs/diagnostic-analysis.js';
+import { analyze, nearbyDirection, summarizePatterns } from '../docs/diagnostic-analysis.js';
 
 const add = (start, text, at) => ({ start, text, at, remove: 0 });
 const erase = (start, remove, at) => ({ start, remove, at, text: '' });
@@ -31,9 +31,33 @@ test('whole-word alignment preserves surrounding matches', () => {
   assert.equal(repeated.incidents[0].label, 'Repeated word');
 });
 
-test('aggregates punctuation incidents against cue occurrences across sessions', () => {
+test('groups exact pairs and counts repeated mistakes at one position only once', () => {
+  const target = 'hh';
+  const report = analyze(target, [
+    add(0, 'g', 10), erase(0, 1, 20), add(0, 'g', 30), erase(0, 1, 40), add(0, 'h', 50),
+    add(1, 'j', 60), erase(1, 1, 70), add(1, 'h', 80)
+  ], 80);
+  report.incidents[0].label = 'Nearby keys on QWERTY';
+  const [group, ...others] = summarizePatterns([{ target, report }]);
+  assert.equal(others.length, 0);
+  assert.equal(group.label, 'Nearby key');
+  assert.equal(group.count, 3);
+  assert.equal(group.positions.size, 2);
+  assert.deepEqual(group.pairs.map(pair => [pair.expected, pair.typed, pair.examples.length, pair.positions.size, pair.opportunities]),
+    [['h', 'g', 2, 1, 2], ['h', 'j', 1, 1, 2]]);
+});
+
+test('identifies directions on the staggered keyboard', () => {
+  assert.equal(nearbyDirection('H', 'G'), 'to its left');
+  assert.equal(nearbyDirection('H', 'J'), 'to its right');
+  assert.equal(nearbyDirection('H', 'Y'), 'above and to its left');
+  assert.equal(nearbyDirection('H', 'A'), null);
+});
+
+test('counts opportunities across paragraphs without mistakes as well', () => {
   const target = 'Go. Stop.';
-  const { incidents } = analyze(target, [add(0, 'Go . Stop.', 250)], 250);
-  assert.deepEqual(summarizePatterns([{ target, incidents }, { target, incidents: [] }]),
-    [{ label: 'Space before punctuation', cue: '.', count: 1, possible: 4 }]);
+  const report = analyze(target, [add(0, 'Go . Stop.', 250)], 250);
+  const [group] = summarizePatterns([{ target, report }, { target, report: { incidents: [] } }]);
+  assert.equal(group.label, 'Space before punctuation');
+  assert.equal(group.pairs[0].opportunities, 4);
 });

@@ -1,4 +1,4 @@
-import { analyze, summarizePatterns } from './diagnostic-analysis.js';
+import { analyze, nearbyDirection, summarizePatterns } from './diagnostic-analysis.js?v=grouped-diagnostics';
 
 const $ = id => document.getElementById(id);
 const entry = $('entry');
@@ -112,41 +112,73 @@ function table(headings, rows) {
   return element;
 }
 
-function render(session) {
-  if (!session) return;
-  const { report, keys } = session;
+function countLabel(count, singular, plural = singular + 's') {
+  return count + ' ' + (count === 1 ? singular : plural);
+}
+
+function typedText(value) {
+  return value === ' ' ? 'Space' : visible(value);
+}
+
+function pairDescription(label, { expected, typed }) {
+  if (!expected) return 'You entered an extra ' + typedText(typed) + '.';
+  if (!typed) return 'You skipped ' + typedText(expected) + '.';
+  const direction = label === 'Nearby key' ? nearbyDirection(expected, typed) : null;
+  return 'Expected ' + typedText(expected) + '. You pressed ' + typedText(typed)
+    + (direction ? ', the key ' + direction : '') + '.';
+}
+
+function example({ incident, session }, showDate) {
+  const detail = node('details');
+  const status = incident.corrected ? 'Repaired' : 'Left in text';
+  const timestamp = (incident.at / 1000).toFixed(3) + ' s';
+  detail.append(node('summary', [status, timestamp, showDate ? new Date(session.date).toLocaleString() : ''].filter(Boolean).join(' · ')));
+  detail.append(node('p', incident.context));
+  const context = [incident.wordStart ? 'At word start' : '', incident.interval == null ? '' : ms(incident.interval) + ' after preceding character'];
+  if (context.some(Boolean)) detail.append(node('p', context.filter(Boolean).join(' · ')));
+  const before = session.keys.filter(key => key.at < incident.evidenceStart).slice(-4);
+  const during = session.keys.filter(key => key.at >= incident.evidenceStart && key.at <= incident.evidenceEnd);
+  const after = session.keys.filter(key => key.at > incident.evidenceEnd && key.at <= incident.evidenceEnd + 250).slice(0, 8);
+  const nearby = [...before, ...during.slice(0, 16), ...during.slice(Math.max(16, during.length - 12)), ...after];
+  detail.append(node('p', 'Nearby key events. Times are measured from the first recorded key or edit.'));
+  detail.append(node('code', nearby.map(key =>
+    `${(key.at / 1000).toFixed(3)} s ${keyName(key.key)} ${key.type === 'keydown' ? '↓' : '↑'}${key.repeat ? ' (repeat)' : ''}`
+  ).join(' · ') || 'No matching physical key events.'));
+  return detail;
+}
+
+function render(selected) {
+  const recent = selected === 'recent';
+  const session = sessions.find(item => item.id === selected);
+  if (!recent && !session) return;
   results.replaceChildren();
-  const fixed = report.incidents.filter(incident => incident.corrected).length;
-  results.append(node('p', `${fixed} repaired · ${(report.repairMs / 1000).toFixed(1)} s from detected mistakes to deletion · ${report.overDeleted} matching characters erased while editing`));
-
-  const patterns = section('Recurring patterns');
-  patterns.append(node('p', `From ${sessions.length} recent ${sessions.length === 1 ? 'paragraph' : 'paragraphs'} on this browser. A position can be missed more than once.`));
-  const ranked = summarizePatterns(sessions.map(({ target, report }) => ({ target, incidents: report.incidents })));
-  if (ranked.length) {
-    patterns.append(table(['Pattern', 'Cue', 'Incidents', 'Cue occurrences'],
-      ranked.slice(0, 12).map(pattern => [pattern.label, visible(pattern.cue), pattern.count, pattern.possible || '—'])));
-  } else patterns.append(node('p', 'No mistakes detected in these sessions.'));
-
-  const evidence = section('Mistakes in this paragraph');
-  if (!report.incidents.length) evidence.append(node('p', 'No mistakes detected in this paragraph.'));
-  for (const incident of [...report.incidents].sort((a, b) => a.at - b.at)) {
+  const scope = recent ? sessions : [session];
+  const patterns = section(recent ? 'Mistakes across recent paragraphs' : 'Mistakes in this paragraph');
+  if (recent) patterns.append(node('p', countLabel(scope.length, 'paragraph') + ' saved in this browser.'));
+  patterns.append(node('p', 'Repeated mistakes at the same spot add to the mistake count. Each spot counts once per group.'));
+  const groups = summarizePatterns(scope);
+  if (!groups.length) patterns.append(node('p', 'No mistakes detected.'));
+  for (const group of groups) {
     const detail = node('details');
-    const expected = incident.expected || (incident.label === 'Space before punctuation' ? incident.cue : '');
-    detail.append(node('summary', `${incident.label} · ${visible(expected)} → ${visible(incident.typed)} · ${incident.corrected ? 'repaired' : 'left in text'}`));
-    detail.append(node('p', incident.context));
-    if (incident.wordStart || incident.interval != null) {
-      detail.append(node('p', [incident.wordStart ? 'At word start' : '', incident.interval == null ? '' : ms(incident.interval) + ' after preceding character'].filter(Boolean).join(' · ')));
+    detail.append(node('summary', `${group.label} · ${countLabel(group.count, 'mistake')} · ${countLabel(group.positions.size, 'position')} affected`));
+    for (const pair of group.pairs) {
+      const row = node('div');
+      row.className = 'diagnostic-mistake';
+      row.append(node('strong', pairDescription(group.label, pair)));
+      const affected = pair.opportunities
+        ? `${pair.positions.size} of ${pair.opportunities} matching positions affected`
+        : countLabel(pair.positions.size, 'position') + ' affected';
+      row.append(node('p', countLabel(pair.examples.length, 'mistake') + ' · ' + affected));
+      for (const incident of pair.examples) row.append(example(incident, recent));
+      detail.append(row);
     }
-    const before = keys.filter(key => key.at < incident.evidenceStart).slice(-4);
-    const during = keys.filter(key => key.at >= incident.evidenceStart && key.at <= incident.evidenceEnd);
-    const after = keys.filter(key => key.at > incident.evidenceEnd && key.at <= incident.evidenceEnd + 250).slice(0, 8);
-    const nearby = [...before, ...during.slice(0, 16), ...during.slice(Math.max(16, during.length - 12)), ...after];
-    detail.append(node('p', 'Nearby key events. Times are measured from the first recorded key or edit.'));
-    detail.append(node('code', nearby.map(key =>
-      `${(key.at / 1000).toFixed(3)} s ${keyName(key.key)} ${key.type === 'keydown' ? '↓' : '↑'}${key.repeat ? ' (repeat)' : ''}`
-    ).join(' · ') || 'No matching physical key events.'));
-    evidence.append(detail);
+    patterns.append(detail);
   }
+  if (recent) return;
+
+  const { report } = session;
+  const fixed = report.incidents.filter(incident => incident.corrected).length;
+  section('Corrections').append(node('p', `${countLabel(fixed, 'mistake')} repaired · ${(report.repairMs / 1000).toFixed(1)} s from detected mistakes to deletion · ${countLabel(report.overDeleted, 'correct character')} erased while editing`));
 
   const timing = section('Word timing');
   const slow = [...report.words].sort((a, b) => Math.max(b.entry ?? 0, b.slowest?.ms ?? 0)
@@ -169,13 +201,18 @@ function render(session) {
 
 function updateHistory(selected) {
   history.replaceChildren(...sessions.map(session => {
-    const option = node('option', new Date(session.date).toLocaleString() + ' · ' + session.report.accuracy.toFixed(1) + '%');
+    const option = node('option', session === current ? 'Just finished' : new Date(session.date).toLocaleString());
     option.value = session.id;
     return option;
   }));
+  if (sessions.length > 1) {
+    const recent = node('option', 'Recent paragraphs');
+    recent.value = 'recent';
+    history.append(recent);
+  }
   history.value = selected ?? sessions[0]?.id ?? '';
   $('diagnostic-history-label').hidden = !sessions.length;
-  render(sessions.find(session => session.id === history.value));
+  render(history.value);
 }
 
 const loadedHistory = readHistory().then(saved => { sessions = saved; }).catch(() => {});
@@ -210,4 +247,4 @@ disclosure.ontoggle = () => {
     results.replaceChildren(node('p', 'Preparing report…'));
   }
 };
-history.onchange = () => render(sessions.find(session => session.id === history.value));
+history.onchange = () => render(history.value);

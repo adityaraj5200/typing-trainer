@@ -44,12 +44,33 @@ function swapped(expected, typed, i, j) {
 }
 
 const punctuation = /[.,!?;:'"()-]/;
-const qwerty = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
-function nearby(expected, typed) {
-  const row = qwerty.findIndex(keys => keys.includes(expected.toLowerCase()));
-  const other = qwerty.findIndex(keys => keys.includes(typed.toLowerCase()));
-  return row >= 0 && other >= 0 && Math.abs(row - other) <= 1
-    && Math.abs(qwerty[row].indexOf(expected.toLowerCase()) - qwerty[other].indexOf(typed.toLowerCase())) <= 1;
+const keyRows = [
+  { keys: '1234567890-=', offset: 0 },
+  { keys: 'qwertyuiop[]', offset: 0.5 },
+  { keys: "asdfghjkl;'", offset: 0.75 },
+  { keys: 'zxcvbnm,./', offset: 1.25 }
+];
+
+function keyPosition(key) {
+  if (key.length !== 1) return null;
+  for (const [row, { keys, offset }] of keyRows.entries()) {
+    const column = keys.indexOf(key.toLowerCase());
+    if (column >= 0) return { row, x: column + offset };
+  }
+  return null;
+}
+
+export function nearbyDirection(expected, typed) {
+  const from = keyPosition(expected);
+  const to = keyPosition(typed);
+  if (!from || !to) return null;
+  const dy = to.row - from.row;
+  const dx = to.x - from.x;
+  if ((!dx && !dy) || Math.abs(dx) > 1 || Math.abs(dy) > 1) return null;
+  const horizontal = dx < 0 ? 'left' : 'right';
+  if (!dy) return 'to its ' + horizontal;
+  const vertical = dy < 0 ? 'above' : 'below';
+  return dx ? vertical + ' and to its ' + horizontal : vertical + ' it';
 }
 
 function classify(edit, target) {
@@ -73,7 +94,7 @@ function classify(edit, target) {
   if (expected.toLowerCase() === typed.toLowerCase()) return ['Capitalization mismatch', expected];
   if (punctuation.test(expected)) return ['Punctuation mismatch', expected];
   if (/\d/.test(expected)) return ['Digit mismatch', expected];
-  if (nearby(expected, typed)) return ['Nearby keys on QWERTY', expected];
+  if (nearbyDirection(expected, typed)) return ['Nearby key', expected];
   return ['Wrong character', expected];
 }
 
@@ -200,21 +221,36 @@ export function analyze(target, actions, finishTime) {
 }
 
 export function summarizePatterns(sessions) {
-  const patterns = new Map();
-  for (const { incidents } of sessions) {
-    for (const incident of incidents) {
-      const key = JSON.stringify([incident.label, incident.cue]);
-      if (!patterns.has(key)) patterns.set(key, { label: incident.label, cue: incident.cue, count: 0 });
-      patterns.get(key).count++;
+  const groups = new Map();
+  for (const [index, session] of sessions.entries()) {
+    for (const incident of session.report.incidents) {
+      // Previously saved reports used a longer label for the same mistake type.
+      const label = incident.label.startsWith('Nearby keys') ? 'Nearby key' : incident.label;
+      const expected = label === 'Space before punctuation' ? incident.cue : incident.expected;
+      const key = JSON.stringify([incident.cue, expected, incident.typed]);
+      const position = index + ':' + incident.i;
+      if (!groups.has(label)) groups.set(label, { label, positions: new Set(), count: 0, pairs: new Map() });
+      const group = groups.get(label);
+      if (!group.pairs.has(key)) {
+        group.pairs.set(key, { expected, typed: incident.typed, cue: incident.cue, positions: new Set(), examples: [] });
+      }
+      const pair = group.pairs.get(key);
+      pair.positions.add(position);
+      pair.examples.push({ incident, session });
+      group.positions.add(position);
+      group.count++;
     }
   }
-  for (const pattern of patterns.values()) {
-    pattern.possible = sessions.reduce((total, { target }) => {
-      if (!pattern.cue) return total;
-      let count = 0;
-      for (let i = 0; i < target.length; i++) if (target.startsWith(pattern.cue, i)) count++;
-      return total + count;
-    }, 0);
-  }
-  return [...patterns.values()].sort((a, b) => b.count - a.count);
+  return [...groups.values()].sort((a, b) => b.count - a.count).map(group => ({
+    ...group,
+    pairs: [...group.pairs.values()].sort((a, b) => b.examples.length - a.examples.length).map(pair => ({
+      ...pair,
+      opportunities: pair.cue && pair.examples.every(({ session, incident }) => session.target.startsWith(pair.cue, incident.i))
+        ? sessions.reduce((total, { target }) => {
+          for (let i = 0; i < target.length; i++) if (target.startsWith(pair.cue, i)) total++;
+          return total;
+        }, 0)
+        : 0
+    }))
+  }));
 }
