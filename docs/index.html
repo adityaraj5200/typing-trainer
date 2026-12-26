@@ -12,6 +12,7 @@
     <div class="identity"><span class="mark" aria-hidden="true">↵</span> Keyline</div>
     <nav aria-label="Training mode">
       <button id="practice-tab" aria-pressed="true">Practice</button>
+      <button id="diagnostic-tab" aria-pressed="false">Diagnostic</button>
       <button id="race-tab" aria-pressed="false">Live race</button>
     </nav>
   </header>
@@ -47,6 +48,30 @@
         <button id="next">New passage</button>
         <button id="drill" class="primary" disabled>Drill my mistakes</button>
       </div>
+    </section>
+    <section id="diagnostic" class="card" hidden aria-label="Typing diagnostic">
+      <form id="diagnostic-form">
+        <p id="diagnostic-passage" class="passage"></p>
+        <label class="field">Type the paragraph
+          <textarea id="diagnostic-entry" rows="5" maxlength="600" autocomplete="off"
+            autocapitalize="off" spellcheck="false" aria-describedby="diagnostic-help"></textarea>
+        </label>
+        <p id="diagnostic-help">Type at your usual pace and correct mistakes as you normally would. Submit when finished.</p>
+        <div class="actions">
+          <button id="diagnostic-finish" class="primary" disabled>Show report</button>
+          <button id="diagnostic-next" type="button">New paragraph</button>
+        </div>
+      </form>
+      <p id="diagnostic-status" role="status"></p>
+      <section id="diagnostic-report" hidden aria-labelledby="diagnostic-report-title">
+        <div class="diagnostic-heading">
+          <h2 id="diagnostic-report-title" tabindex="-1">Diagnostic report</h2>
+          <label id="diagnostic-history-label" hidden>Session
+            <select id="diagnostic-history"></select>
+          </label>
+        </div>
+        <div id="diagnostic-results"></div>
+      </section>
     </section>
     <section id="analysis" class="card analysis">
       <h2>Patterns to practice</h2>

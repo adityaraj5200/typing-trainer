@@ -1,3 +1,4 @@
+import './diagnostic.js';
 import { makeDrill, randomPassage, record, weaknesses } from './content.js';
 import { raceEndpoint } from './config.js';
 
@@ -35,17 +36,22 @@ function setRoom(value) {
 function showMode(next) {
   mode = next;
   const solo = mode === 'practice';
+  const racing = mode === 'race';
+  const diagnostic = mode === 'diagnostic';
   $('practice-tab').setAttribute('aria-pressed', solo);
-  $('race-tab').setAttribute('aria-pressed', !solo);
-  $('mode-label').textContent = solo ? 'SOLO PRACTICE' : 'MULTIPLAYER';
-  $('title').textContent = solo ? 'Typing practice' : 'Race with friends';
+  $('race-tab').setAttribute('aria-pressed', racing);
+  $('diagnostic-tab').setAttribute('aria-pressed', diagnostic);
+  $('mode-label').textContent = racing ? 'MULTIPLAYER' : 'SOLO PRACTICE';
+  $('title').textContent = solo ? 'Typing practice' : racing ? 'Race with friends' : 'Typing diagnostic';
   $('subtitle').textContent = solo
     ? 'Type a passage, find what trips you up, and drill it.'
-    : 'Create a room and share its link to race on the same passage.';
-  $('race-panel').hidden = solo;
+    : racing ? 'Create a room and share its link to race on the same passage.'
+      : 'See which mistakes you correct and where your typing slows down.';
+  $('diagnostic').hidden = !diagnostic;
+  $('race-panel').hidden = !racing;
   $('analysis').hidden = !solo;
   $('solo-actions').hidden = !solo;
-  $('typing').hidden = !solo && !state?.startAt;
+  $('typing').hidden = diagnostic || (racing && !state?.startAt);
   $('room-submit').textContent = room ? 'Join room' : 'Create room';
 }
 
@@ -308,10 +314,17 @@ $('practice-tab').onclick = () => {
   showMode('practice');
   nextPassage();
 };
+$('diagnostic-tab').onclick = () => {
+  if (mode === 'race') {
+    clearConnection();
+    setRoom('');
+  }
+  showMode('diagnostic');
+};
 $('race-tab').onclick = () => showMode('race');
 if (room) showMode('race');
 else nextPassage();
 setInterval(() => {
   if (mode === 'race') updateLobby();
-  else if (startedAt && !endedAt) renderMetrics();
+  else if (mode === 'practice' && startedAt && !endedAt) renderMetrics();
 }, 250);

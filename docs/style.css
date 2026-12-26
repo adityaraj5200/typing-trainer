@@ -43,3 +43,28 @@ button:disabled, input:disabled { opacity:.5; cursor:default; }
 .player span { overflow-wrap:anywhere; }
 progress { width:100%; accent-color:var(--accent); }
 @media (max-width:540px) { main { margin-top:2rem; } header { padding-inline:4vw; } }
+
+header { flex-wrap: wrap; }
+#diagnostic-form { display: block; }
+#diagnostic textarea, #diagnostic select {
+  display: block;
+  width: 100%;
+  margin-top: .35rem;
+  background: #141512;
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: .65rem .8rem;
+  font: inherit;
+}
+#diagnostic textarea { font: 1rem/1.6 ui-monospace, monospace; resize: vertical; }
+#diagnostic .actions { margin-top: .8rem; }
+#diagnostic-passage { margin-top: 0; }
+#diagnostic-report { margin-top: 1.5rem; }
+.diagnostic-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; align-items: center; margin-bottom: 1rem; }
+#diagnostic-results section { margin-top: 1.2rem; }
+#diagnostic-results details { margin-top: .45rem; border: 1px solid var(--border); border-radius: 8px; padding: .5rem .75rem; }
+#diagnostic-results summary { cursor: pointer; }
+#diagnostic-results code { overflow-wrap: anywhere; }
+.diagnostic-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.diagnostic-table th, .diagnostic-table td { padding: .4rem; text-align: left; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
